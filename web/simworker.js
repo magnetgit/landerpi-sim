@@ -2,7 +2,7 @@
 const PY = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
 const say = (t, f) => postMessage({ load: t, f });
 self.spawnLater = f => { setTimeout(() => f.callPromising().catch(e => console.error(e)), 0); };
-self.speed = (pct, ms) => postMessage({ speed: pct, ms });
+self.speed = (pct, ms, rate) => postMessage({ speed: pct, ms, rate });
 let yn = 0; const yp = new Map();      /* YOLO 일꾼은 화면(live.html)이 만들어 이어 줌 — 여기서 만들면 안 켜지는 브라우저가 있음 */
 self.yoloAsk = (mode, data) => new Promise(res => { const id = ++yn; yp.set(id, res); postMessage({ yolo: { id, mode, data } }, [data.buffer]); });
 let ready;

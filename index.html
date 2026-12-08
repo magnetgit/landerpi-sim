@@ -29,6 +29,7 @@ button.primary{background:var(--acc);border-color:var(--acc)} button.danger{back
 #log{font-size:12px;max-height:260px;overflow:auto;background:#10141a;border:1px solid var(--line);border-radius:8px;padding:6px}
 #log .warn{color:#fca5a5}
 #hud{position:absolute;left:10px;top:10px;background:rgba(15,18,24,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+#rate{position:absolute;right:10px;top:10px;z-index:2;display:flex;gap:4px;background:rgba(15,18,24,.85);border:1px solid var(--line);border-radius:8px;padding:5px} #rate button{padding:4px 10px;font-weight:700}
 #keys{position:absolute;left:10px;bottom:10px;background:rgba(15,18,24,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px}
 kbd{background:#2a313b;border-radius:4px;padding:0 5px;margin:0 1px}
 kbd.on{background:var(--acc)}
@@ -39,13 +40,13 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <div id="app">
- <div id="view" tabindex="0"><div id="hud">연결 중…</div>
+ <div id="view" tabindex="0"><div id="rate" title="시간을 빨리 돌려 결과를 미리 봅니다"><button data-x="1" class="on">1×</button><button data-x="2">2×</button><button data-x="4">4×</button><button data-x="20">최대 ▶▶</button></div><div id="hud">연결 중…</div>
   <div id="keys">화면을 한 번 클릭한 뒤: <kbd data-k="w">W</kbd><kbd data-k="s">S</kbd> 앞·뒤 · <kbd data-k="a">A</kbd><kbd data-k="d">D</kbd> 옆으로 · <kbd data-k="q">Q</kbd><kbd data-k="e">E</kbd> 회전 · <kbd>Space</kbd> 정지</div></div>
  <div id="term"><div id="tgrip"></div>
   <div id="tbar"><b id="ttitle">ubuntu@landerpi-sim: ~</b><button id="tInt" title="지금 명령과 로봇을 멈춤">멈춤 Ctrl+C</button><button id="tSide" title="왼쪽 / 아래로 옮기기">옮기기</button><button id="tMin" title="접기 / 펴기" aria-label="터미널 접기 / 펴기">—</button></div>
   <div id="tout"><div id="tlines"></div><div id="tin"><span id="tps"></span><textarea id="tline" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="터미널 명령"></textarea></div></div></div>
  <div id="side">
-  <h1>LanderPi 실시간 시뮬레이터</h1><div class="row" style="font-size:12px;align-items:center">계산하는 곳 <select id="pcSel"><option value="me">내 PC (나 혼자)</option><option value="server">서버 PC (함께 보기)</option></select><span id="pcInfo" class="muted"></span></div>
+  <h1>LanderPi 실시간 시뮬레이터</h1><div class="row" style="font-size:12px;align-items:center">계산하는 곳 <select id="pcSel"><option value="me">내 PC (나 혼자)</option><option value="server">서버 PC (함께 보기)</option></select><span id="pcInfo" class="muted"></span></div><div class="row" style="font-size:12px;align-items:center">키보드 주행 <select id="drvSel"><option value="fast">빠르게</option><option value="slow">천천히 (실제 시험 속도)</option></select></div>
   <div class="muted" style="font-size:12px">로봇에 올리는 탐색·카메라 코드를 그대로 돌립니다. 실제 경기장 배치(맵 map_01_hc + 사진).</div>
   <div style="border:1px solid #0ea5e9;border-radius:8px;padding:6px;margin:6px 0;font-size:12px">
     <b style="font-size:13px">배치 · 12-04 새 흐름 (가운데 → 훑기 → 집기 → 놓기)</b>
@@ -137,23 +138,24 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
   if (ST) sel.parentElement.firstChild.textContent = '', sel.style.display = 'none';
   if (ST && !can) { document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;z-index:9000;background:#0f1218;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center">이 브라우저에서는 시뮬레이터를 돌릴 수 없습니다.<br>컴퓨터의 최신 크롬이나 엣지로 열어 주세요.</div>'); }
   if (mode !== 'me') return;
+  window.SIM_ME = 1;
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#0f1218f2;display:flex;align-items:center;justify-content:center;text-align:center';
   ov.innerHTML = '<div style="width:min(440px,86vw)"><div style="font-size:17px;font-weight:700;margin-bottom:8px">이 PC에서 시뮬레이터를 준비하고 있습니다</div><div id="ovT" style="color:#9aa3b2;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="height:8px;background:#2a313b;border-radius:4px;overflow:hidden"><div id="ovB" style="height:100%;width:2%;background:#3b82f6;transition:width .4s"></div></div><div style="color:#9aa3b2;font-size:12px;margin:10px 0">처음 한 번은 파일을 받느라 오래 걸리고, 다음부터는 빨라집니다 (인터넷 필요)</div><button id="ovS">기다리지 않고 서버 PC로 보기</button></div>';
   document.body.appendChild(ov); if (ST) document.getElementById('ovS').remove(); else
   document.getElementById('ovS').onclick = () => { location.href = location.pathname + '?pc=server'; };
-  const w = new Worker('web/simworker.js?v=8ebb797834'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
+  const w = new Worker('web/simworker.js?v=ef38ef7f0f'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
   const fail = t => { document.body.contains(ov) || document.body.appendChild(ov); document.getElementById('ovT').textContent = '이 PC에서 돌리지 못했습니다: ' + t; };
   w.onerror = e => fail(e.message || '일꾼 오류');
   w.onmessage = ({ data: m }) => {
     if (m.yolo) { const q = m.yolo;
-      if (!yw) { yw = new Worker('web/yoloworker.js?v=8ebb797834'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
+      if (!yw) { yw = new Worker('web/yoloworker.js?v=ef38ef7f0f'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
         yw.onerror = e => { e.preventDefault && e.preventDefault(); for (const id of yids) w.postMessage({ yolo: { id, error: 'YOLO 일꾼을 켜지 못했습니다 ' + (e.message || '(인터넷 연결 확인)') } }); yids.clear(); yw = null; }; }
       yids.add(q.id); yw.postMessage(q, [q.data.buffer]); }
     else if (m.id) { const f = wait.get(m.id); wait.delete(m.id); f && f(m); }
     else if (m.fail) fail(m.fail);
     else if (m.load !== undefined) { if (m.f >= 1) ov.remove(); else { document.getElementById('ovT').textContent = m.load; document.getElementById('ovB').style.width = m.f * 100 + '%'; } }
-    else if (m.speed !== undefined) info.textContent = m.speed >= 95 ? '실시간으로 도는 중' : `실제보다 느림 (${m.speed}%)`;
+    else if (m.speed !== undefined) info.textContent = m.rate >= 20 ? `최대 속도 (약 ${(m.speed / 100).toFixed(m.speed < 1000 ? 1 : 0)}배속)` : m.speed >= 95 * m.rate ? (m.rate > 1 ? `${m.rate}배속으로 도는 중` : '실시간으로 도는 중') : `이 PC에서는 ${(m.speed / 100).toFixed(1)}배속까지`;
   };
   w.postMessage({ start: 1, saved: ss('simlayout') });
   const real = window.fetch.bind(window);
@@ -381,12 +383,26 @@ function yoloUi(y) { if (!y) return; const s = $('yoloSel'); if (document.active
   const n = {}; for (const [k, c] of y.found) n[c + ' ' + k] = (n[c + ' ' + k] || 0) + 1;
   $('yoloInfo').textContent = y.mode === 'off' ? '' : y.msg || (Object.entries(n).map(([k, v]) => `${k} ${v}`).join(' · ') || '찾은 것 없음') + ` (${y.ms}ms)`; }
 $('yoloSel').onchange = async e => { const q = await post({ type: 'yolo', mode: e.target.value }); e.target.blur(); if (!q.ok) $('yoloInfo').textContent = q.text || ''; };
+/* 부드럽게 (2026-12-08): 받은 자리로 바로 옮기지 않고 화면 그릴 때마다 따라감 */
+const SM = { to: null, at: null, arm: null, now: null, cmd: [0, 0, 0], t: 0 };
+const mix = (a, b, k) => typeof b === 'number' && typeof a === 'number' ? a + (b - a) * k : Array.isArray(b) ? b.map((v, i) => mix(a?.[i], v, k)) : b && typeof b === 'object' ? Object.fromEntries(Object.entries(b).map(([n, v]) => [n, mix(a?.[n], v, k)])) : b;
+function smooth() {
+  const n = performance.now(), dt = Math.min(0.1, (n - SM.t) / 1000); SM.t = n; if (!SM.to) return;
+  const k = 1 - Math.exp(-dt * 22); let a = SM.at;
+  if (!a || Math.hypot(SM.to[0] - a[0], SM.to[1] - a[1]) > 0.5) a = SM.to.slice();
+  else { const d = Math.atan2(Math.sin(SM.to[2] - a[2]), Math.cos(SM.to[2] - a[2])); a = [a[0] + (SM.to[0] - a[0]) * k, a[1] + (SM.to[1] - a[1]) * k, a[2] + d * k]; }
+  SM.at = a; robot.position.copy(W(a[0], a[1])); robot.rotation.y = a[2];
+  if (SM.arm) { SM.now = SM.now ? mix(SM.now, SM.arm, k) : SM.arm; drawArm(SM.now); }
+  if (hw) hw.wheels(SM.cmd, dt);
+  if (follow) { const tgt = W(a[0], a[1], 0.1), off = cam.position.clone().sub(ctl.target); ctl.target.copy(tgt); cam.position.copy(tgt.clone().add(off)); }
+}
 async function poll() {
   let st; try { st = await (await fetch('/state?mv=' + mapVer)).json(); } catch { $('hud').textContent = '시뮬레이터에 연결되지 않습니다 (python sim/live_sim.py 실행 중인지 확인)'; return setTimeout(poll, 1000); }
-  const [x, y, yaw] = st.pose; robot.position.copy(W(x, y)); robot.rotation.y = yaw;
-  drawArm(st.arm); armUi(st.arm); if (hw) { const n = performance.now(); hw.wheels(st.dev.cmd, Math.min(0.5, (n - (hw.t || n)) / 1000)); hw.t = n; }
+  const [x, y, yaw] = st.pose; SM.to = [x, y, yaw]; SM.arm = st.arm; SM.cmd = st.dev.cmd;
+  armUi(st.arm);
   syncBlocks(st.wb || []); syncTrays(st.tr || []); yoloUi(st.yolo);
   if (st.flow && window.SIMSAVE) SIMSAVE(st.flow);
+  SM.rate = st.rate || 1; showRate(SM.rate);
   if (st.flow) { const f = st.flow; let t = '';
     if (f.result) t += `판정: ${f.result.success ? '성공' : '실패'} ${JSON.stringify(f.result.fails)} · 그릇 안쪽 ${f.result.inner_margin_cm}cm · 밀림 ${JSON.stringify(f.result.pushed_cm)}
 `;
@@ -428,8 +444,7 @@ async function poll() {
       const a = pk.stand[2] * Math.PI / 180; arenaG.add(new THREE.ArrowHelper(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), W(pk.stand[0], pk.stand[1], 0.03), 0.2, c, 0.05, 0.04)); }
     if (st.home) { const a = st.home[2] * Math.PI / 180; arenaG.add(new THREE.ArrowHelper(new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), W(st.home[0], st.home[1], 0.03), 0.3, 0xe11d48, 0.07, 0.05)); } }
   $('log').innerHTML = st.logs.slice().reverse().map(l => `<div class="${l.lvl === 'warn' ? 'warn' : ''}">${l.t.toFixed(1)}s ${String(l.msg).replace(/</g, '&lt;')}</div>`).join('');
-  if (follow) { const tgt = W(x, y, 0.1); const off = cam.position.clone().sub(ctl.target); ctl.target.copy(tgt); cam.position.copy(tgt.clone().add(off)); }
-  setTimeout(poll, 120);
+  setTimeout(poll, window.SIM_ME ? 45 : 80);
 }
 
 /* ---------- 카메라 색 보정 (2026-11-30): 렌즈 파란 테이프(필름) 때문에 청록색으로 보이는 화면을 보기 좋게 ----------
@@ -604,15 +619,23 @@ function drawMonitor(st){
 // 키보드
 const keys = new Set();
 const kmap = { w: 'w', s: 's', a: 'a', d: 'd', q: 'q', e: 'e', arrowup: 'w', arrowdown: 's', arrowleft: 'q', arrowright: 'e' };
-addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = kmap[e.key.toLowerCase()]; if (e.code === 'Space') { keys.clear(); post({ type: 'drive', vx: 0, vy: 0, w: 0 }); e.preventDefault(); } if (k) { keys.add(k); e.preventDefault(); } });
-addEventListener('keyup', e => { const k = kmap[e.key.toLowerCase()]; if (k) keys.delete(k); });
+addEventListener('keydown', e => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; const k = kmap[e.key.toLowerCase()]; if (e.code === 'Space') { keys.clear(); post({ type: 'drive', vx: 0, vy: 0, w: 0 }); e.preventDefault(); } if (k) { const nw = !keys.has(k); keys.add(k); e.preventDefault(); if (nw) driveNow(); } });
+addEventListener('keyup', e => { const k = kmap[e.key.toLowerCase()]; if (k && keys.delete(k)) driveNow(); });
 addEventListener('blur', () => keys.clear());
 let wasDriving = false;
-setInterval(() => {
-  const vx = (keys.has('w') ? 0.10 : 0) - (keys.has('s') ? 0.10 : 0), vy = (keys.has('a') ? 0.08 : 0) - (keys.has('d') ? 0.08 : 0), w = (keys.has('q') ? 0.6 : 0) - (keys.has('e') ? 0.6 : 0);
+const DRV = { slow: [0.10, 0.08, 0.6], fast: [0.28, 0.24, 1.5] };
+function driveNow() {
+  const [V, Y, T] = DRV[$('drvSel').value] || DRV.fast, vx = (keys.has('w') ? V : 0) - (keys.has('s') ? V : 0), vy = (keys.has('a') ? Y : 0) - (keys.has('d') ? Y : 0), w = (keys.has('q') ? T : 0) - (keys.has('e') ? T : 0);
   document.querySelectorAll('kbd[data-k]').forEach(k => k.classList.toggle('on', keys.has(k.dataset.k)));
+  if ((vx || vy || w) && SM.rate > 2) setRate(1);      /* 손으로 몰 때는 1배속 (너무 빨라 부딪힘) */
   if (vx || vy || w) { post({ type: 'drive', vx, vy, w }); wasDriving = true; } else if (wasDriving) { post({ type: 'drive', vx: 0, vy: 0, w: 0 }); wasDriving = false; }
-}, 100);
+}
+setInterval(driveNow, 100);
+/* 배속 버튼 (2026-12-08): 화면 오른쪽 위 */
+const setRate = x => { post({ type: 'rate', x }); showRate(x); };
+function showRate(x) { document.querySelectorAll('#rate button').forEach(b => b.classList.toggle('on', +b.dataset.x === x)); }
+document.querySelectorAll('#rate button').forEach(b => b.onclick = () => { setRate(+b.dataset.x); b.blur(); view.focus && view.focus(); });
+$('drvSel').onchange = e => e.target.blur();
 const act = (t, ask) => async () => { if (ask && !confirm(ask)) return; const r = await post({ type: t }); if (r.text) $('status').innerHTML = r.text; };
 $('bExplore').onclick = act('explore'); $('bStop').onclick = act('stop'); $('bTrip').onclick = act('trip');
 $('bGSave').onclick = async () => { const r = await post({ type: 'graph_save', name: $('gName').value.trim() }); alert(r.text || '응답 없음'); };
@@ -631,7 +654,7 @@ function resize() { const r = view.getBoundingClientRect(); renderer.setSize(r.w
 new ResizeObserver(resize).observe(view); resize();
 ctl.target.copy(W(cx, cy)); cam.position.copy(W(cx - 0.4, cy - 3.0, 2.6)); ctl.update();
 view.addEventListener('pointerdown', () => view.focus());
-renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+renderer.setAnimationLoop(() => { smooth(); ctl.update(); renderer.render(scene, cam); });
 poll();
 
 /* ---------- 우분투 모양 터미널 (2026-12-07): 서버의 sim_shell 이 명령을 해석, 시뮬 로봇만 움직임 ---------- */
