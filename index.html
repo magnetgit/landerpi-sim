@@ -51,7 +51,9 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
   <div style="border:1px solid #0ea5e9;border-radius:8px;padding:6px;margin:6px 0;font-size:12px">
     <b style="font-size:13px">배치 · 12-04 새 흐름 (가운데 → 훑기 → 집기 → 놓기)</b>
     <div class="row">배치 <select id="layoutSel" style="max-width:260px"></select>
-      <label title="느린 명령에 바퀴 덜 돎 · odom 은 명령 적분 · 손목 92 고정 · 든 블록이 화면 가림 · 그리퍼 230 멈춤 · 계산식 높이 오차 · 쟁반·노란 상자 밀림"><input type="checkbox" id="realChk"> 실제 특성</label></div>
+      <label title="느린 명령에 바퀴 덜 돎 · odom 은 명령 적분 · 손목 92 고정 · 든 블록이 화면 가림 · 그리퍼 230 멈춤 · 계산식 높이 오차 · 쟁반·노란 상자 밀림"><input type="checkbox" id="realChk"> 실제 특성</label>
+      <label title="바퀴와 팔 명령이 늦게 닿고, 서서히 빨라지고, 배터리가 낮으면 느려짐"><input type="checkbox" id="motorChk"> 모터 흉내</label></div>
+    <details><summary>모터 값 보기 (<span id="motorGuess"></span>)</summary><table id="motorTbl" style="width:100%;border-collapse:collapse;margin:4px 0"></table><div class="muted">표시에 마우스를 올리면 어디서 온 값인지 나옵니다. 바퀴 미끄러짐은 1호기 기록으로 잰 값을 그대로 씁니다.</div></details>
     <div class="row"><input id="flowText" style="flex:1;min-width:180px" value="pick('blue cube') place('yellow box')" title="LLM 답 형식 pick('…') place('…') 또는 한국어 명령 (예: 파란 큐브를 노란 상자에)"></div>
     <div class="row"><button class="primary" id="bFlowNew">새 흐름 실행</button><button id="bFlowOld" title="12-03·12-04 오전까지의 판단 규칙 (비교용)">예전 흐름</button><button id="bFlowSurvey">가운데·훑기만</button><button id="bFlowParse">해석만</button><button class="danger" id="bFlowStop">멈춤</button></div>
     <div id="flowInfo" class="muted" style="white-space:pre-wrap;min-height:18px"></div>
@@ -144,12 +146,12 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
   ov.innerHTML = '<div style="width:min(440px,86vw)"><div style="font-size:17px;font-weight:700;margin-bottom:8px">이 PC에서 시뮬레이터를 준비하고 있습니다</div><div id="ovT" style="color:#9aa3b2;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="height:8px;background:#2a313b;border-radius:4px;overflow:hidden"><div id="ovB" style="height:100%;width:2%;background:#3b82f6;transition:width .4s"></div></div><div style="color:#9aa3b2;font-size:12px;margin:10px 0">처음 한 번은 파일을 받느라 오래 걸리고, 다음부터는 빨라집니다 (인터넷 필요)</div><button id="ovS">기다리지 않고 서버 PC로 보기</button></div>';
   document.body.appendChild(ov); if (ST) document.getElementById('ovS').remove(); else
   document.getElementById('ovS').onclick = () => { location.href = location.pathname + '?pc=server'; };
-  const w = new Worker('web/simworker.js?v=ef38ef7f0f'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
+  const w = new Worker('web/simworker.js?v=1a4f0327c1'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
   const fail = t => { document.body.contains(ov) || document.body.appendChild(ov); document.getElementById('ovT').textContent = '이 PC에서 돌리지 못했습니다: ' + t; };
   w.onerror = e => fail(e.message || '일꾼 오류');
   w.onmessage = ({ data: m }) => {
     if (m.yolo) { const q = m.yolo;
-      if (!yw) { yw = new Worker('web/yoloworker.js?v=ef38ef7f0f'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
+      if (!yw) { yw = new Worker('web/yoloworker.js?v=1a4f0327c1'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
         yw.onerror = e => { e.preventDefault && e.preventDefault(); for (const id of yids) w.postMessage({ yolo: { id, error: 'YOLO 일꾼을 켜지 못했습니다 ' + (e.message || '(인터넷 연결 확인)') } }); yids.clear(); yw = null; }; }
       yids.add(q.id); yw.postMessage(q, [q.data.buffer]); }
     else if (m.id) { const f = wait.get(m.id); wait.delete(m.id); f && f(m); }
@@ -205,6 +207,11 @@ for (const o of S.scenario) { const m = mat(rgb(o.color));
   sel.value = S.layout; $('realChk').checked = !!S.real;
   sel.onchange = async () => { const r = await post({ type: 'layout', name: sel.value }); $('status').innerHTML = r.text || ''; setTimeout(() => location.reload(), 300); };
   $('realChk').onchange = async e => { const r = await post({ type: 'real', on: e.target.checked }); $('status').innerHTML = r.text || ''; setTimeout(() => location.reload(), 300); };
+  if (S.motor) { const T = $('motorTbl'), c = $('motorChk'); c.checked = S.motor.on;      // 2026-12-28 모터·서보 흉내
+    c.onchange = async () => { const r = await post({ type: 'motor', on: c.checked }); $('status').innerHTML = r.text || ''; };
+    for (const [n, v, u, guess, src] of S.motor.rows) { const tr = T.insertRow(); tr.insertCell().textContent = n; tr.insertCell().textContent = v + ' ' + u;
+      const b = tr.insertCell(); b.textContent = guess ? '짐작' : '근거 있음'; b.title = src; b.style.cssText = 'text-align:right;color:' + (guess ? '#f59e0b' : 'var(--ok)'); }
+    $('motorGuess').textContent = `${S.motor.rows.length}개 중 ${S.motor.rows.filter(q => q[3]).length}개는 짐작`; }
   const fl = (type, flow) => async () => { const r = await post({ type, flow, text: $('flowText').value }); $('flowInfo').textContent = r.text || ''; };
   $('bFlowNew').onclick = fl('flow_run', 'new'); $('bFlowOld').onclick = fl('flow_run', 'old'); $('bFlowSurvey').onclick = fl('flow_survey', 'new'); $('bFlowParse').onclick = fl('flow_parse');
   $('bFlowStop').onclick = async () => { const r = await post({ type: 'stop' }); $('status').innerHTML = r.text || ''; };
@@ -273,12 +280,15 @@ const fr = part(new THREE.ConeGeometry(0.015, 0.04, 10), mat(0xe11d48), ff + 0.0
   for (let guard = 0; left.length && guard < 300; guard++) { const j = left.shift(); if (!L[j.parent]) { left.push(j); continue; }
     const fix = new THREE.Group(); fix.position.set(...j.xyz); fix.rotation.set(j.rpy[0], j.rpy[1], j.rpy[2], 'ZYX');
     const mv = new THREE.Group(); fix.add(mv); L[j.parent].add(fix); L[j.child] = mv; J[j.name] = { mv, ax: new THREE.Vector3(...j.axis).normalize() }; }
-  const look = n => n.startsWith('wheel') ? [0x4a4d52, 0.35, 0.6] : n === 'depth_cam_link' ? [0xd5d8dc, 0.3, 0.45] : n === 'lidar_frame' ? [0x15161a, 0.2, 0.5]
-    : /jaw|guide|gripper_(left|right|base)/.test(n) ? [0x50545a, 0.45, 0.5] : /^link|gripper_link/.test(n) ? [0x2b2e33, 0.35, 0.55] : [0x33373d, 0.4, 0.55];
+  const look = n => n.startsWith('wheel') ? [0xc4c6c9, 0.05, 0.6] : n === 'depth_cam_link' ? [0xc9ccd0, 0.3, 0.45] : n === 'lidar_frame' ? [0x15161a, 0.2, 0.5]
+    : /jaw|guide|gripper_(left|right|base)/.test(n) ? [0x2a2c30, 0.3, 0.55] : [0x24262a, 0.3, 0.55];      // 2026-12-28: 실물 사진 색 (검은 몸, 회색 바퀴 살, 은색 카메라)
   const ld = new STLLoader();
   await Promise.all(Object.entries(M.links).map(async ([n, f]) => { if (!L[n]) return; const g = await ld.loadAsync('model/' + f);
     const [c, me, ro] = look(n); mats[n] = new THREE.MeshStandardMaterial({ color: c, metalness: me, roughness: ro });
     const o = new THREE.Mesh(g, mats[n]); o.castShadow = true; L[n].add(o); }));
+  // 2026-12-28: 검은 롤러, 라즈베리파이 케이스·보드 (전선은 뺌. 크기와 자리는 사진 눈대중)
+  await Promise.all((M.extra || []).map(async e => { if (!L[e.link]) return; const g = await ld.loadAsync('model/' + e.file);
+    const o = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: e.color, metalness: 0.1, roughness: e.rough })); o.castShadow = true; L[e.link].add(o); }));
   const rot = (n, a) => { const j = J[n]; if (j) j.mv.quaternion.setFromAxisAngle(j.ax, a); };
   const sl = (n, d) => { const j = J[n]; if (j) j.mv.position.copy(j.ax).multiplyScalar(d); };
   const d2r = v => (v - 500) * 0.24 * Math.PI / 180;
