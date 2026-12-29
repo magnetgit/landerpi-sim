@@ -118,6 +118,7 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
     <label title="실제 로봇처럼 바퀴가 미끄러져 로봇이 믿는 위치(주황 고리)가 실제(파랑)와 달라짐"> 바퀴 미끄러짐 <select id="slip"><option value="0">끔</option><option value="1">보통</option><option value="2">심함</option><option value="real">실측 (로봇 기록)</option></select></label></div>
   <div id="wbInfo" class="muted" style="font-size:12px"></div>
   <h1 style="font-size:14px;margin:10px 0 4px">기기 상태</h1>
+  <div id="batt" style="margin:4px 0 8px"></div>
   <div id="dev" style="font-size:12px"></div>
   <h1 style="font-size:14px;margin:10px 0 4px">라이다 (약 9cm 높이 한 평면, 뒤 120° 안 보임)</h1>
   <canvas id="scanCv" width="300" height="300" style="width:100%;max-width:300px;background:#0a0d11;border-radius:8px"></canvas>
@@ -146,12 +147,12 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
   ov.innerHTML = '<div style="width:min(440px,86vw)"><div style="font-size:17px;font-weight:700;margin-bottom:8px">이 PC에서 시뮬레이터를 준비하고 있습니다</div><div id="ovT" style="color:#9aa3b2;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="height:8px;background:#2a313b;border-radius:4px;overflow:hidden"><div id="ovB" style="height:100%;width:2%;background:#3b82f6;transition:width .4s"></div></div><div style="color:#9aa3b2;font-size:12px;margin:10px 0">처음 한 번은 파일을 받느라 오래 걸리고, 다음부터는 빨라집니다 (인터넷 필요)</div><button id="ovS">기다리지 않고 서버 PC로 보기</button></div>';
   document.body.appendChild(ov); if (ST) document.getElementById('ovS').remove(); else
   document.getElementById('ovS').onclick = () => { location.href = location.pathname + '?pc=server'; };
-  const w = new Worker('web/simworker.js?v=a5aedf7647'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
+  const w = new Worker('web/simworker.js?v=5b187192e3'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
   const fail = t => { document.body.contains(ov) || document.body.appendChild(ov); document.getElementById('ovT').textContent = '이 PC에서 돌리지 못했습니다: ' + t; };
   w.onerror = e => fail(e.message || '일꾼 오류');
   w.onmessage = ({ data: m }) => {
     if (m.yolo) { const q = m.yolo;
-      if (!yw) { yw = new Worker('web/yoloworker.js?v=a5aedf7647'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
+      if (!yw) { yw = new Worker('web/yoloworker.js?v=5b187192e3'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
         yw.onerror = e => { e.preventDefault && e.preventDefault(); for (const id of yids) w.postMessage({ yolo: { id, error: 'YOLO 일꾼을 켜지 못했습니다 ' + (e.message || '(인터넷 연결 확인)') } }); yids.clear(); yw = null; }; }
       yids.add(q.id); yw.postMessage(q, [q.data.buffer]); }
     else if (m.id) { const f = wait.get(m.id); wait.delete(m.id); f && f(m); }
@@ -166,6 +167,40 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
       res(m.r === null ? new Response(null, { status: 204 }) : new Response(m.r, { headers: { 'Content-Type': typeof m.r === 'string' ? 'application/json' : 'image/jpeg' } })); });
     w.postMessage({ id, path: u, body: o && o.body }); }) : real(u, o);
   window.SIMSAVE = f => { try { sessionStorage.setItem('simlayout', JSON.stringify({ layout: f.layout, real: f.real })); } catch {} };
+})();
+</script>
+<script>
+/* 배터리 칸 (2026-12-29). 두 시뮬레이터가 같이 씀. BATTERY.mount(자리, 보내기, 로봇 번호들) → BATTERY.update([{no, power, busy}]) */
+(() => {
+  const CSS = `.bt{display:grid;gap:8px;font-size:13px}.bt .r1{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}.bt .r1 b{font-variant-numeric:tabular-nums}
+.bt .bar{height:10px;background:#2a313b;border-radius:5px;overflow:hidden}.bt .bar i{display:block;height:100%}.bt .sub{grid-column:1/-1;font-size:12px;color:#9fb0c4;font-variant-numeric:tabular-nums}
+.bt .opt{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:12.5px}.bt .opt select{max-width:100%}.bt .msg{font-size:12.5px;color:#fecaca;background:#3b1114;border:1px solid #b91c1c;border-radius:6px;padding:6px 9px}.bt .msg[hidden]{display:none}
+.bt button.go{background:#15803d;border-color:#22c55e;color:#fff;font-weight:700}`;
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+  const COL = { ok: '#22c55e', warn: '#f59e0b', empty: '#ef4444' };
+  let post, box, rows = {}, speed, limit, auto, msg, wait = {};
+  const both = c => Promise.all(Object.keys(rows).map(no => post({ ...c, robot: +no })));
+  const pick = (label, opts, title, f) => { const l = el('label', '', label + ' '), s = el('select'); for (const [v, t] of opts) { const o = el('option', '', t); o.value = v; s.append(o); } s.title = title; s.onchange = () => { f(s.value); s.blur(); }; l.append(s); return [l, s]; };
+  globalThis.BATTERY = {
+    mount(host, send, nos = [1]) {
+      post = send; rows = {}; const st = el('style'); st.textContent = CSS; box = el('div', 'bt'); host.append(st, box);
+      for (const no of nos) { const r = el('div', 'r1'), v = el('b'), bar = el('div', 'bar'), i = el('i'), b = el('button', '', '완충'), sub = el('div', 'sub'); bar.append(i); b.onclick = () => { post({ type: 'charge', robot: no }); b.blur(); };
+        b.title = '배터리를 8.39 V로 채웁니다'; r.append(v, bar, b, sub); box.append(r); rows[no] = { v, i, b, sub, name: nos.length > 1 ? `${no}호기 ` : '' }; }
+      const o = el('div', 'opt'), [l1, s1] = pick('닳는 빠르기', [[1, '실제처럼'], [5, '5배'], [20, '20배'], [60, '60배']], '전압이 처지는 크기는 그대로이고 닳는 시간만 빨라집니다', x => both({ type: 'batt_speed', x: +x }));
+      const [l2, s2] = pick('팔 작업 하한', [['7.0', '7.0 V (시험)'], ['7.6', '7.6 V (실제 로봇)']], '이보다 낮으면 집기와 놓기를 시작하지 않습니다. 시뮬레이터에서만 바뀝니다', v => both({ type: 'batt_arm_min', v: +v }));
+      const l3 = el('label', '', ' 다 되면 저절로 완충'); auto = el('input'); auto.type = 'checkbox'; l3.prepend(auto); speed = s1; limit = s2; o.append(l1, l2, l3); msg = el('div', 'msg'); msg.hidden = true; msg.setAttribute('role', 'status'); box.append(msg, o); return o;
+    },
+    update(list) {
+      const low = [];
+      for (const { no, power: p, busy } of list) { const r = rows[no]; if (!r || !p) continue; const c = COL[p.level];
+        r.v.textContent = `${r.name}${p.v.toFixed(2)} V`; r.v.style.color = c; r.i.style.width = p.pct + '%'; r.i.style.background = c; r.b.classList.toggle('go', p.level === 'empty');
+        r.sub.textContent = p.level === 'empty' ? '7.0 V 아래입니다. 자동 이동과 팔 작업이 막힙니다' : `7.0 V까지 가만히 두면 약 ${Math.round(p.left / p.speed)}분` + (p.sag >= 0.02 ? ` · 힘쓰는 중 ${p.sag.toFixed(2)} V 처짐` : '') + (p.arm_ok ? '' : ` · ${p.arm_min.toFixed(1)} V 아래라 팔 작업 막힘`);
+        if (document.activeElement !== speed) speed.value = p.speed; if (document.activeElement !== limit) limit.value = p.arm_min.toFixed(1);
+        if (p.level === 'empty') { low.push(r.name.trim() || '로봇'); if (auto.checked && !busy && !p.forced) { wait[no] ??= Date.now(); if (Date.now() - wait[no] > 2500) { wait[no] = Date.now(); post({ type: 'charge', robot: no }); } } } else wait[no] = undefined; }
+      msg.hidden = !low.length; const t = low.join('와 ') + ' 배터리가 다 됐습니다. 완충을 눌러 주세요.'; if (msg.textContent !== t) msg.textContent = t;
+    },
+    empty: list => list.some(r => r.power?.level === 'empty' && !r.power.forced),      // E6 이 잠깐 낮춘 것은 다 된 것으로 치지 않음
+  };
 })();
 </script>
 <script type="module">
@@ -617,10 +652,8 @@ $('vwall').onchange = e => post({ type: 'vwall', on: e.target.checked });
 let map2dImg = null, map2dInfo = null;
 function drawMonitor(st){
   const d = st.dev; if (d) {
-    const pct = Math.max(0, Math.min(100, (d.batt - 6.8) / (8.4 - 6.8) * 100)), bc = d.batt < 7.0 ? '#ef4444' : d.batt < 7.4 ? '#f59e0b' : '#22c55e';
-    $('dev').innerHTML = `<div style="display:flex;align-items:center;gap:6px">배터리 <b style="color:${bc}">${d.batt.toFixed(2)} V</b>
-      <span style="flex:1;height:8px;background:#2a313b;border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${bc}"></span></span></div>
-      <div>바퀴 명령: 앞뒤 ${d.cmd[0].toFixed(2)} m/s · 옆 ${d.cmd[1].toFixed(2)} m/s · 회전 ${d.cmd[2].toFixed(2)} rad/s</div>
+    if (!$('batt').firstChild) BATTERY.mount($('batt'), post); BATTERY.update([{ no: 1, power: d.power, busy: st.running }]);
+    $('dev').innerHTML = `<div>바퀴 명령: 앞뒤 ${d.cmd[0].toFixed(2)} m/s · 옆 ${d.cmd[1].toFixed(2)} m/s · 회전 ${d.cmd[2].toFixed(2)} rad/s</div>
       <div>카메라 인식 ${d.vision ? '켜짐' : '꺼짐'}${d.vision ? (d.floor ? ' · 바닥 찾음' : ' · 바닥 못 찾음') : ''}${st.turning ? ' · 회전 중(기록 쉼)' : ''}</div>
       ${d.alarms.length ? `<div style="color:#ef4444">경보: ${d.alarms.join(', ')}</div>` : ''}
       <table style="width:100%;border-collapse:collapse;margin-top:4px">${d.servos.map(s => `<tr><td>${s[1]}(${s[0]})</td><td>위치 ${s[2]}</td><td style="color:${s[3] >= 55 ? '#ef4444' : ''}">${s[3].toFixed(1)}°C</td></tr>`).join('')}</table>`;
