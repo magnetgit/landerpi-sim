@@ -147,12 +147,12 @@ button[data-add]:disabled { opacity: .35; cursor: not-allowed }
   ov.innerHTML = '<div style="width:min(440px,86vw)"><div style="font-size:17px;font-weight:700;margin-bottom:8px">이 PC에서 시뮬레이터를 준비하고 있습니다</div><div id="ovT" style="color:#9aa3b2;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="height:8px;background:#2a313b;border-radius:4px;overflow:hidden"><div id="ovB" style="height:100%;width:2%;background:#3b82f6;transition:width .4s"></div></div><div style="color:#9aa3b2;font-size:12px;margin:10px 0">처음 한 번은 파일을 받느라 오래 걸리고, 다음부터는 빨라집니다 (인터넷 필요)</div><button id="ovS">기다리지 않고 서버 PC로 보기</button></div>';
   document.body.appendChild(ov); if (ST) document.getElementById('ovS').remove(); else
   document.getElementById('ovS').onclick = () => { location.href = location.pathname + '?pc=server'; };
-  const w = new Worker('web/simworker.js?v=5b187192e3'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
+  const w = new Worker('web/simworker.js?v=6013312b9b'), wait = new Map(), yids = new Set(); let n = 0, yw = null;
   const fail = t => { document.body.contains(ov) || document.body.appendChild(ov); document.getElementById('ovT').textContent = '이 PC에서 돌리지 못했습니다: ' + t; };
   w.onerror = e => fail(e.message || '일꾼 오류');
   w.onmessage = ({ data: m }) => {
     if (m.yolo) { const q = m.yolo;
-      if (!yw) { yw = new Worker('web/yoloworker.js?v=5b187192e3'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
+      if (!yw) { yw = new Worker('web/yoloworker.js?v=6013312b9b'); yw.onmessage = e => { yids.delete(e.data.id); w.postMessage({ yolo: e.data }, e.data.data ? [e.data.data.buffer] : []); };
         yw.onerror = e => { e.preventDefault && e.preventDefault(); for (const id of yids) w.postMessage({ yolo: { id, error: 'YOLO 일꾼을 켜지 못했습니다 ' + (e.message || '(인터넷 연결 확인)') } }); yids.clear(); yw = null; }; }
       yids.add(q.id); yw.postMessage(q, [q.data.buffer]); }
     else if (m.id) { const f = wait.get(m.id); wait.delete(m.id); f && f(m); }
@@ -323,8 +323,14 @@ let hw = null;                                   // 제조사 모델 (불러온 
 const camBox = new THREE.Group(); robot.add(camBox);
 { const b = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.025), mat(0x1a1c20)); b.castShadow = true; camBox.add(b);
   for (const z of [-0.025, 0.025]) { const l = new THREE.Mesh(new THREE.CircleGeometry(0.006, 12), mat(0x0a0a0a, { emissive: 0x111827 })); l.position.set(z, 0, 0.0126); camBox.add(l); } }
+/* 든 블록은 그려진 집게에 붙임 (2026-12-29). g = [손끝에서 본 자리 3, 방향 9]. 전에는 늘 똑바로 그려서 손목이 기울면 집게를 뚫고 보였음 */
+function rideBlock(o, P, g) { const V = q => new THREE.Vector3(q[0], q[2], -q[1]), T = V(P.T), tool = T.clone().sub(V(P.W)).normalize(), lat = V(P.F1).sub(V(P.F2)).normalize(), up = tool.clone().cross(lat);
+  const at = (a, l, u) => tool.clone().multiplyScalar(a).addScaledVector(lat, l).addScaledVector(up, u), ax = i => at(g[3 + i], g[6 + i], g[9 + i]);
+  o.position.copy(T).add(at(g[0], g[1], g[2])); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ax(0), ax(2), ax(1).negate()));
+  robot.updateMatrixWorld(); o.position.applyMatrix4(robot.matrixWorld); o.quaternion.premultiply(robot.quaternion); }
 function drawArm(a) {
-  if (!a) return; if (hw) { hw.arm(a); return; } const P = a.pts;
+  if (!a) return; const g = SM.arm && SM.arm.grab, hm = g && Object.values(blockMesh).find(b => b.userData.held);
+  if (hw) { hw.arm(hm ? { ...a, open: Math.min(a.open, hm.userData.size) } : a); if (hm) rideBlock(hm, a.pts, g); return; } const P = a.pts;
   placeLink(lk.up, P.S, P.E); placeLink(lk.fo, P.E, P.W);
   const tool = [P.T[0] - P.W[0], P.T[1] - P.W[1], P.T[2] - P.W[2]], tl = Math.hypot(...tool), u = tool.map(v => v / tl);
   const palm = [P.T[0] - u[0] * 0.055, P.T[1] - u[1] * 0.055, P.T[2] - u[2] * 0.055];
