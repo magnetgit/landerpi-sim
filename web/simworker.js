@@ -14,7 +14,7 @@ async function start(saved) {
   const B = await (await fetch('bundle.json', { cache: 'no-store' })).json();
   for (const [p, b64] of Object.entries(B.files)) { const full = '/w/' + p; py.FS.mkdirTree(full.slice(0, full.lastIndexOf('/'))); py.FS.writeFile(full, Uint8Array.from(atob(b64), c => c.charCodeAt(0))); }
   py.runPython(`import os; os.environ.update(${JSON.stringify(B.env)})`);
-  say('경기장 만드는 중', 0.85);
+  say('작업장 만드는 중', 0.85);
   py.runPython(py.FS.readFile('/w/sim/web/boot.py', { encoding: 'utf8' }), { filename: 'boot.py' });
   await py.globals.get('init').callPromising('/w/sim', saved || '');
   self.spawnLater(py.globals.get('loop'));
